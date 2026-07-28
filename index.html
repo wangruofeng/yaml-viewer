@@ -1,0 +1,1424 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YAML 格式化与查看工具</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --border: #e5e7eb;
+    --border-strong: #d1d5db;
+    --text: #1f2328;
+    --text-muted: #6b7280;
+    --text-faint: #9ca3af;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --accent-soft: #eff6ff;
+    --danger: #dc2626;
+    --danger-soft: #fef2f2;
+    --shadow: 0 1px 3px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.04);
+    --radius: 10px;
+    --indent: 20px;
+
+    /* YAML 语法配色 */
+    --c-key: #0a7a4f;
+    --c-string: #0a7a4f;
+    --c-number: #1d6feb;
+    --c-boolean: #b5530a;
+    --c-null: #9ca3af;
+    --c-punct: #9ca3af;
+    --c-index: #7c3aed;
+    --guide: #eceef1;
+  }
+  html.dark {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --border: #30363d;
+    --border-strong: #484f58;
+    --text: #e6edf3;
+    --text-muted: #9198a1;
+    --text-faint: #6e7681;
+    --accent: #58a6ff;
+    --accent-hover: #79b8ff;
+    --accent-soft: #1a2332;
+    --danger: #f87171;
+    --danger-soft: #2a1a1c;
+    --shadow: 0 1px 3px rgba(0,0,0,.4);
+
+    --c-key: #7ee787;
+    --c-string: #7ee787;
+    --c-number: #79c0ff;
+    --c-boolean: #ffa657;
+    --c-null: #8b949e;
+    --c-punct: #8b949e;
+    --c-index: #d2a8ff;
+    --guide: #21262d;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+                 "Hiragino Sans GB", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ---------- 页头 ---------- */
+  header {
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 20px; background: var(--panel);
+    border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  .logo { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 650; }
+  .logo .mark {
+    width: 30px; height: 30px; border-radius: 8px;
+    display: grid; place-items: center;
+    background: linear-gradient(135deg, #2563eb, #7c3aed);
+    color: #fff; font-size: 14px; font-weight: 700; line-height: 1;
+  }
+  .logo .sub { font-size: 12px; color: var(--text-muted); font-weight: 400; }
+  .spacer { flex: 1; }
+
+  .icon-btn {
+    width: 36px; height: 36px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--panel);
+    color: var(--text-muted); cursor: pointer;
+    display: grid; place-items: center; transition: all .15s;
+  }
+  .icon-btn:hover { color: var(--text); border-color: var(--border-strong); background: var(--bg); }
+  .icon-btn svg { width: 18px; height: 18px; }
+  header .icon-btn { border: none; background: transparent; }
+  header .icon-btn:hover { background: var(--bg); border-color: transparent; }
+
+  /* ---------- 工具栏 ---------- */
+  .toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    padding: 10px 20px; background: var(--panel);
+    border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 34px; padding: 0 12px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    font-size: 13px; cursor: pointer; transition: all .15s; white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--border-strong); background: var(--bg); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn svg { width: 15px; height: 15px; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn.ghost { border-color: transparent; color: var(--text-muted); }
+  .btn.ghost:hover { background: var(--bg); color: var(--text); }
+  .divider { width: 1px; height: 22px; background: var(--border); margin: 0 4px; }
+  .seg {
+    display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+  }
+  .seg button {
+    height: 34px; padding: 0 11px; border: 0; background: var(--panel);
+    color: var(--text-muted); font-size: 12.5px; cursor: pointer;
+    border-right: 1px solid var(--border); transition: all .15s;
+  }
+  .seg button:last-child { border-right: 0; }
+  .seg button:hover { background: var(--bg); color: var(--text); }
+  .seg button.active { background: var(--accent-soft); color: var(--accent); }
+
+  .stat { font-size: 12px; color: var(--text-muted); display: inline-flex; align-items: center; gap: 6px; }
+  .stat b { color: var(--text); font-weight: 600; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c-boolean); }
+  .dot.ok { background: var(--c-key); }
+
+  /* ---------- 主区域 ---------- */
+  main { flex: 1; overflow: auto; padding: 18px 20px 60px; }
+
+  /* 空状态 / 拖拽区 */
+  .dropzone {
+    max-width: 640px; margin: 8vh auto 0;
+    border: 2px dashed var(--border-strong); border-radius: 16px;
+    padding: 48px 32px; text-align: center; background: var(--panel);
+    transition: all .2s;
+  }
+  .dropzone.dragover { border-color: var(--accent); background: var(--accent-soft); transform: scale(1.01); }
+  .dropzone .big-icon {
+    width: 64px; height: 64px; margin: 0 auto 18px; border-radius: 16px;
+    display: grid; place-items: center; background: var(--accent-soft); color: var(--accent);
+  }
+  .dropzone .big-icon svg { width: 30px; height: 30px; }
+  .dropzone h2 { margin: 0 0 8px; font-size: 19px; font-weight: 600; }
+  .dropzone p { margin: 0 0 22px; color: var(--text-muted); font-size: 13.5px; line-height: 1.7; }
+  .dropzone .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .dropzone .hint { margin-top: 18px; font-size: 12px; color: var(--text-faint); }
+
+  /* 树形面板 */
+  .tree-panel {
+    max-width: 1200px; margin: 0 auto; background: var(--panel);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: var(--shadow); overflow: hidden;
+  }
+  .tree-head {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 10px 14px; border-bottom: 1px solid var(--border);
+    background: var(--bg); font-size: 12px; color: var(--text-muted);
+  }
+  .tree-head .filename { font-weight: 600; color: var(--text); }
+  .tree-body {
+    padding: 14px 16px;
+    font-family: "SF Mono", "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace;
+    font-size: 13px; line-height: 1.85; overflow-x: auto;
+  }
+
+  /* ---------- 树节点 ---------- */
+  .node { position: relative; }
+  .row {
+    display: flex; align-items: baseline; padding: 0 6px;
+    border-radius: 5px; position: relative;
+  }
+  .row:hover { background: var(--bg); }
+  .row.has-toggle { cursor: pointer; }
+
+  .children { padding-left: var(--indent); border-left: 1px solid var(--guide); margin-left: 6px; }
+  .node:not(.open) > .children { display: none; }
+  .node.open > .row > .toggle { transform: rotate(90deg); }
+  .node.open > .row > .preview { display: none; }
+  .node.open > .row > .close-inline { display: none; }
+  .node:not(.open) > .row > .close-inline { display: inline; }
+
+  .close-row { margin-left: calc(-1 * var(--indent) - 6px); }
+
+  .toggle {
+    display: inline-grid; place-items: center;
+    width: 14px; height: 14px; flex-shrink: 0; margin-right: 4px;
+    color: var(--text-faint); transition: transform .12s; user-select: none;
+  }
+  .toggle svg { width: 10px; height: 10px; }
+  .toggle.empty { visibility: hidden; }
+
+  .key { color: var(--c-key); cursor: pointer; }
+  .index { color: var(--c-index); cursor: pointer; }
+  .colon { color: var(--c-punct); margin: 0 6px 0 1px; }
+  .val { color: var(--text); cursor: pointer; }
+  .val.string { color: var(--c-string); }
+  .val.number { color: var(--c-number); }
+  .val.boolean { color: var(--c-boolean); }
+  .val.null { color: var(--c-null); font-style: italic; }
+  .punct { color: var(--c-punct); }
+  .preview { color: var(--text-faint); font-style: italic; margin: 0 2px; }
+  .badge {
+    color: var(--text-faint); background: var(--bg);
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 0 7px; font-size: 11px; line-height: 17px; margin-left: 6px;
+  }
+
+  .copy-btn {
+    margin-left: auto; opacity: 0;
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 7px; border-radius: 5px;
+    border: 1px solid var(--border); background: var(--panel);
+    color: var(--text-muted); font-size: 11px; cursor: pointer;
+    flex-shrink: 0; transition: opacity .12s, background .12s, color .12s;
+    font-family: -apple-system, sans-serif;
+  }
+  .row:hover .copy-btn { opacity: 1; }
+  .copy-btn:hover { color: var(--accent); border-color: var(--accent); }
+  .copy-btn svg { width: 11px; height: 11px; }
+  .copy-btn.copied { color: var(--c-key); border-color: var(--c-key); opacity: 1; }
+
+  /* ---------- 错误 ---------- */
+  .error-box {
+    max-width: 760px; margin: 8vh auto 0;
+    background: var(--danger-soft); border: 1px solid var(--danger);
+    border-radius: var(--radius); padding: 20px 22px;
+  }
+  .error-box h3 { margin: 0 0 8px; color: var(--danger); font-size: 15px; display: flex; align-items: center; gap: 8px; }
+  .error-box .msg { font-family: monospace; font-size: 13px; color: var(--text); white-space: pre-wrap; word-break: break-word; }
+  .error-box textarea {
+    width: 100%; min-height: 200px; margin-top: 14px;
+    border: 1px solid var(--border); border-radius: 8px;
+    background: var(--panel); color: var(--text);
+    padding: 12px; font-family: monospace; font-size: 13px; resize: vertical;
+  }
+  .error-box textarea:focus { outline: none; border-color: var(--accent); }
+
+  /* ---------- Modal ---------- */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,.45);
+    display: none; align-items: center; justify-content: center;
+    z-index: 100; padding: 20px;
+  }
+  .modal-backdrop.show { display: flex; }
+  .modal {
+    width: 100%; max-width: 680px; max-height: 80vh;
+    background: var(--panel); border-radius: 14px;
+    box-shadow: 0 20px 50px rgba(0,0,0,.25);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .modal-head { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; }
+  .modal-head h3 { margin: 0; font-size: 15px; flex: 1; }
+  .modal-body { padding: 16px 20px; overflow: auto; }
+  .modal-body textarea {
+    width: 100%; min-height: 280px;
+    border: 1px solid var(--border); border-radius: 8px;
+    background: var(--bg); color: var(--text);
+    padding: 12px; font-family: monospace; font-size: 13px; line-height: 1.7; resize: vertical;
+  }
+  .modal-body textarea:focus { outline: none; border-color: var(--accent); }
+  .modal-foot { padding: 12px 20px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 10px; }
+  .url-input {
+    width: 100%; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--bg); color: var(--text);
+    padding: 11px 12px; font-family: monospace; font-size: 13px;
+  }
+  .url-input:focus { outline: none; border-color: var(--accent); }
+  .url-input:disabled { opacity: .6; }
+  .url-hint { margin-top: 12px; font-size: 12px; color: var(--text-muted); line-height: 1.7; }
+
+  /* ---------- Toast ---------- */
+  #toast {
+    position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: var(--text); color: var(--panel);
+    padding: 9px 16px; border-radius: 8px; font-size: 13px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.2);
+    opacity: 0; pointer-events: none; transition: all .22s;
+    z-index: 200; display: flex; align-items: center; gap: 7px;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #toast svg { width: 15px; height: 15px; }
+
+  .hidden { display: none !important; }
+
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 6px; border: 2px solid var(--bg); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text-faint); }
+
+  @media (max-width: 640px) {
+    header { padding: 12px 14px; }
+    .toolbar { padding: 8px 12px; gap: 6px; }
+    main { padding: 12px 12px 50px; }
+    .logo .sub { display: none; }
+    .btn { height: 32px; padding: 0 10px; font-size: 12.5px; }
+    :root { --indent: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="mark">Y:</div>
+    <div>
+      YAML 格式化与查看工具
+      <div class="sub">导入 · 结构化 · 折叠展开 · 复制下载</div>
+    </div>
+  </div>
+  <div class="spacer"></div>
+  <a class="icon-btn" href="https://github.com/wangruofeng/yaml-viewer" target="_blank" rel="noopener noreferrer" title="查看 GitHub 源码" aria-label="GitHub 源码仓库">
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.37.5 0 5.78 0 12.292c0 5.211 3.438 9.63 8.205 11.188.6.111.82-.254.82-.567 0-.28-.01-1.022-.015-2.005-3.338.711-4.042-1.582-4.042-1.582-.546-1.361-1.335-1.725-1.335-1.725-1.087-.731.084-.716.084-.716 1.205.082 1.838 1.215 1.838 1.215 1.07 1.803 2.809 1.282 3.495.981.108-.763.417-1.282.76-1.577-2.665-.295-5.466-1.309-5.466-5.827 0-1.287.465-2.339 1.235-3.164-.135-.297-.54-1.498.105-3.121 0 0 1.005-.316 3.3 1.209.96-.262 1.98-.392 3-.397 1.02.005 2.04.135 3 .397 2.28-1.525 3.285-1.209 3.285-1.209.645 1.623.24 2.824.12 3.121.765.825 1.23 1.877 1.23 3.164 0 4.53-2.805 5.527-5.475 5.817.42.354.81 1.077.81 2.182 0 1.578-.015 2.846-.015 3.229 0 .309.21.678.825.562C20.565 21.917 24 17.495 24 12.292 24 5.78 18.627.5 12 .5z"/></svg>
+  </a>
+  <button class="icon-btn" id="themeBtn" title="切换深浅色"></button>
+</header>
+
+<div class="toolbar">
+  <button class="btn primary" id="importBtn">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+    导入
+  </button>
+  <button class="btn" id="pasteBtn">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>
+    粘贴
+  </button>
+  <button class="btn" id="urlBtn">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+    URL 导入
+  </button>
+  <button class="btn ghost" id="sampleBtn">示例</button>
+
+  <div class="divider"></div>
+
+  <div class="seg" id="levelSeg">
+    <button data-level="all">展开</button>
+    <button data-level="0">仅根</button>
+    <button data-level="1">1 层</button>
+    <button data-level="2">2 层</button>
+    <button data-level="3">3 层</button>
+    <button data-level="none">折叠</button>
+  </div>
+
+  <div class="divider"></div>
+
+  <button class="btn" id="copyAllBtn" disabled>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+    复制全部
+  </button>
+
+  <button class="btn" id="downloadBtn" disabled>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    下载
+  </button>
+
+  <div class="spacer"></div>
+  <div class="stat hidden" id="statBar">
+    <span class="dot ok"></span>
+    <span>有效</span>
+    <span>·</span>
+    <span id="statSize">0 B</span>
+    <span>·</span>
+    <span id="statNodes">0 节点</span>
+  </div>
+</div>
+
+<input type="file" id="fileInput" accept=".yaml,.yml,.txt,text/plain" class="hidden">
+
+<main id="main">
+  <div class="dropzone" id="dropzone">
+    <div class="big-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/></svg>
+    </div>
+    <h2>拖拽 YAML 文件到此处</h2>
+    <p>支持 <code>.yaml</code> / <code>.yml</code> / <code>.txt</code> 文件导入，或直接粘贴 YAML 文本。<br>结构化后将显示为可按层级展开/折叠的树形视图，每个字段均可一键复制。</p>
+    <div class="actions">
+      <button class="btn primary" onclick="document.getElementById('importBtn').click()">选择文件</button>
+      <button class="btn" onclick="document.getElementById('pasteBtn').click()">粘贴</button>
+      <button class="btn" onclick="document.getElementById('urlBtn').click()">URL 导入</button>
+      <button class="btn ghost" onclick="document.getElementById('sampleBtn').click()">示例</button>
+    </div>
+    <div class="hint">提示：所有键、值、以及字段访问路径都支持复制；长文本会自动截断预览。</div>
+  </div>
+</main>
+
+<!-- 粘贴 Modal -->
+<div class="modal-backdrop" id="pasteModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>粘贴 YAML 文本</h3>
+      <button class="icon-btn" id="pasteCloseBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <textarea id="pasteArea" placeholder='示例: name: "在此粘贴你的 YAML 文本"' spellcheck="false"></textarea>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="pasteCancelBtn">取消</button>
+      <button class="btn primary" id="pasteLoadBtn">解析</button>
+    </div>
+  </div>
+</div>
+
+<!-- URL Modal -->
+<div class="modal-backdrop" id="urlModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>URL 导入 YAML</h3>
+      <button class="icon-btn" id="urlCloseBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <input id="urlInput" class="url-input" type="url" placeholder="https://example.com/config.yaml" spellcheck="false" autocomplete="off">
+      <div class="url-hint">输入返回 YAML 的接口地址，按回车或点击下方按钮获取。<br>注意：目标服务器需允许跨域访问（CORS），否则浏览器会阻止读取响应。</div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="urlCancelBtn">取消</button>
+      <button class="btn primary" id="urlLoadBtn">获取</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+/* =========================================================
+   YAML 格式化与查看工具
+   - 导入文件 / 粘贴文本 / URL 导入
+   - 手写 YAML 解析器（实用子集）
+   - 结构化树形视图，按层级展开/折叠
+   - 所有文本字段支持复制（键 / 值 / 路径 / 整个对象 / 全部）
+   ========================================================= */
+
+const $ = (s) => document.querySelector(s);
+const state = { data: null, fileName: null, rawText: '', nodeCount: 0, depth: 0 };
+
+/* ---------- 通用工具 ---------- */
+function escapeHtml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function formatSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / 1048576).toFixed(2) + ' MB';
+}
+function byteLength(str) { try { return new Blob([str]).size; } catch { return str.length; } }
+function getType(v) {
+  if (v === null) return 'null';
+  if (Array.isArray(v)) return 'array';
+  return typeof v;
+}
+function truncateStr(s, n) { return s.length <= n ? s : s.slice(0, n) + '…'; }
+
+let toastTimer;
+function showToast(msg, ok = true) {
+  const t = $('#toast');
+  t.innerHTML = (ok
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'
+  ) + '<span>' + escapeHtml(msg) + '</span>';
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1600);
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {}
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch {}
+  document.body.removeChild(ta);
+  return ok;
+}
+async function copyAndToast(text, msg) {
+  if (await copyText(text)) showToast(msg);
+  else showToast('复制失败', false);
+}
+
+/* 路径数组 -> 可读路径字符串：foo.bar[0].name */
+function pathToStr(path) {
+  if (!path.length) return '(root)';
+  return path.map((p, i) => {
+    if (typeof p === 'number') return '[' + p + ']';
+    return i === 0 ? p : '.' + p;
+  }).join('');
+}
+
+const COPY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+const CHEVRON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>';
+
+/* ---------- YAML 解析器（实用子集） ---------- */
+function stripInlineComment(s, lineNum) {
+  let inSingle = false, inDouble = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    const prev = s[i - 1];
+    if (ch === "'" && !inDouble) inSingle = !inSingle;
+    else if (ch === '"' && !inSingle) {
+      if (prev !== '\\') inDouble = !inDouble;
+    } else if (ch === '#' && !inSingle && !inDouble) {
+      if (i === 0 || /\s/.test(s[i - 1])) {
+        return s.slice(0, i).trimEnd();
+      } else {
+        throw new Error('第 ' + lineNum + ' 行：行内注释的 # 前需要空白字符');
+      }
+    }
+  }
+  return s.trimEnd();
+}
+
+function findKeyColon(s) {
+  let inSingle = false, inDouble = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    const prev = s[i - 1];
+    if (ch === "'" && !inDouble) inSingle = !inSingle;
+    else if (ch === '"' && !inSingle) {
+      if (prev !== '\\') inDouble = !inDouble;
+    } else if (ch === ':' && !inSingle && !inDouble) {
+      if (i === s.length - 1 || s[i + 1] === ' ') return i;
+    }
+  }
+  return -1;
+}
+
+function parseQuotedString(s, lineNum) {
+  const quote = s[0];
+  const inner = s.slice(1, -1);
+  if (quote === "'") {
+    return inner.replace(/''/g, "'");
+  }
+  return inner.replace(/\\([nrt"\\])/g, (_, ch) => {
+    const map = { n: '\n', r: '\r', t: '\t', '"': '"', '\\': '\\' };
+    if (!(ch in map)) throw new Error('第 ' + lineNum + ' 行：不支持的转义序列 \\' + ch);
+    return map[ch];
+  });
+}
+
+function parseScalar(s, lineNum) {
+  s = s.trim();
+  if (s === '' || s === '~' || /^null$/i.test(s)) return null;
+  if (/^true$/i.test(s)) return true;
+  if (/^false$/i.test(s)) return false;
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    return parseQuotedString(s, lineNum);
+  }
+  if (/^-?\d+$/.test(s)) return parseInt(s, 10);
+  if (/^-?\d+\.\d+$/.test(s) || /^-?\d+\.\d+[eE][+-]?\d+$/.test(s) || /^-?\d+[eE][+-]?\d+$/.test(s)) {
+    return parseFloat(s);
+  }
+  return s;
+}
+
+function splitFlowItems(s, lineNum) {
+  const items = [];
+  let current = '';
+  let inSingle = false, inDouble = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    const prev = s[i - 1];
+    if (ch === ',' && !inSingle && !inDouble) {
+      items.push(current);
+      current = '';
+    } else {
+      if (ch === "'" && !inDouble) inSingle = !inSingle;
+      else if (ch === '"' && !inSingle) {
+        if (prev !== '\\') inDouble = !inDouble;
+      }
+      current += ch;
+    }
+  }
+  items.push(current);
+  return items.map(x => x.trim()).filter(x => x !== '');
+}
+
+function parseFlowArray(s, lineNum) {
+  if (!s.endsWith(']')) throw new Error('第 ' + lineNum + ' 行：流式数组未闭合');
+  const inner = s.slice(1, -1);
+  return splitFlowItems(inner, lineNum).map(item => parseScalar(item, lineNum));
+}
+
+function parseFlowObject(s, lineNum) {
+  if (!s.endsWith('}')) throw new Error('第 ' + lineNum + ' 行：流式对象未闭合');
+  const inner = s.slice(1, -1);
+  const obj = {};
+  splitFlowItems(inner, lineNum).forEach(item => {
+    const colonIdx = item.indexOf(':');
+    if (colonIdx < 0) throw new Error('第 ' + lineNum + ' 行：流式对象键值对缺少冒号');
+    const key = parseScalar(item.slice(0, colonIdx).trim(), lineNum);
+    const val = parseScalar(item.slice(colonIdx + 1).trim(), lineNum);
+    obj[key] = val;
+  });
+  return obj;
+}
+
+function parseBlockScalar(rawLines, startLineIdx, baseIndent, indicator) {
+  const fold = indicator[0] === '>';
+  const chomp = indicator.slice(1);
+  let contentIndent = null;
+  const parts = [];
+  let j = startLineIdx + 1;
+
+  while (j < rawLines.length) {
+    const line = rawLines[j];
+    const m = line.match(/^(\s*)(.*)$/);
+    const indent = m[1].length;
+    const rest = m[2];
+    if (indent <= baseIndent && rest !== '' && !rest.startsWith('#')) break;
+    if (rest === '---' || rest === '...') break;
+    if (contentIndent === null && rest !== '') contentIndent = indent;
+    const content = contentIndent !== null ? line.slice(contentIndent) : '';
+    parts.push(content);
+    j++;
+  }
+
+  let result;
+  if (fold) {
+    result = '';
+    let k = 0;
+    while (k < parts.length) {
+      if (!parts[k].trim()) {
+        let blankCount = 0;
+        while (k < parts.length && !parts[k].trim()) {
+          blankCount++;
+          k++;
+        }
+        result += '\n'.repeat(blankCount);
+      } else {
+        if (result && !result.endsWith('\n') && !result.endsWith(' ')) result += ' ';
+        result += parts[k];
+        k++;
+      }
+    }
+  } else {
+    result = parts.join('\n');
+  }
+
+  if (chomp === '-') {
+    result = result.replace(/\n+$/, '');
+  } else if (chomp !== '+') {
+    if (parts.length && !result.endsWith('\n')) result += '\n';
+  }
+
+  return { value: result, endRawLineIdx: j - 1 };
+}
+
+function parseValue(raw, stmts, i, baseIndent, rawLines) {
+  const trimmed = raw.trim();
+  if (/^[|>][+-]?$/.test(trimmed)) {
+    const startStmt = stmts[i];
+    const startLineIdx = startStmt.lineNum - 1;
+    const res = parseBlockScalar(rawLines, startLineIdx, baseIndent, trimmed);
+    let nextIdx = i + 1;
+    while (nextIdx < stmts.length && stmts[nextIdx].lineNum <= res.endRawLineIdx + 1) nextIdx++;
+    return { value: res.value, nextIdx };
+  }
+  if (trimmed.startsWith('[')) {
+    return { value: parseFlowArray(trimmed, stmts[i]?.lineNum || 0), nextIdx: i + 1 };
+  }
+  if (trimmed.startsWith('{')) {
+    return { value: parseFlowObject(trimmed, stmts[i]?.lineNum || 0), nextIdx: i + 1 };
+  }
+  return { value: parseScalar(trimmed, stmts[i]?.lineNum || 0), nextIdx: i + 1 };
+}
+
+function parseBlock(stmts, i, baseIndent, rawLines) {
+  if (i >= stmts.length) return { value: undefined, nextIdx: i };
+  const first = stmts[i];
+  const actualBase = first.indent > baseIndent ? first.indent : baseIndent;
+
+  if (first.kind === 'scalar') {
+    const val = parseValue(first.value, stmts, i, actualBase, rawLines);
+    return { value: val.value, nextIdx: val.nextIdx };
+  }
+
+  if (first.kind === 'key') {
+    const obj = {};
+    let lastKey = null;
+    let i2 = i;
+    while (i2 < stmts.length) {
+      const stmt = stmts[i2];
+      if (stmt.indent < actualBase) break;
+      if (stmt.indent > actualBase) {
+        if (!lastKey) throw new Error('第 ' + stmt.lineNum + ' 行：意外的缩进，没有待处理的键');
+        const child = parseBlock(stmts, i2, actualBase, rawLines);
+        obj[lastKey] = child.value;
+        lastKey = null;
+        i2 = child.nextIdx;
+        continue;
+      }
+      if (stmt.kind === 'key') {
+        if (lastKey) obj[lastKey] = null;
+        lastKey = stmt.key;
+        if (stmt.value) {
+          const val = parseValue(stmt.value, stmts, i2, actualBase, rawLines);
+          obj[lastKey] = val.value;
+          lastKey = null;
+          i2 = val.nextIdx;
+        } else {
+          i2++;
+        }
+      } else {
+        throw new Error('第 ' + stmt.lineNum + ' 行：对象上下文中应为键值对');
+      }
+    }
+    if (lastKey) obj[lastKey] = null;
+    return { value: obj, nextIdx: i2 };
+  }
+
+  if (first.kind === 'item') {
+    const arr = [];
+    let pendingItem = false;
+    let i2 = i;
+    while (i2 < stmts.length) {
+      const stmt = stmts[i2];
+      if (stmt.indent < actualBase) break;
+      if (stmt.indent > actualBase) {
+        if (!pendingItem) throw new Error('第 ' + stmt.lineNum + ' 行：意外的缩进，没有待处理的数组项');
+        const child = parseBlock(stmts, i2, actualBase, rawLines);
+        arr.push(child.value);
+        pendingItem = false;
+        i2 = child.nextIdx;
+        continue;
+      }
+      if (stmt.kind === 'item') {
+        if (pendingItem) arr.push(null);
+        pendingItem = true;
+        if (stmt.value) {
+          const val = parseValue(stmt.value, stmts, i2, actualBase, rawLines);
+          arr.push(val.value);
+          pendingItem = false;
+          i2 = val.nextIdx;
+        } else {
+          i2++;
+        }
+      } else {
+        throw new Error('第 ' + stmt.lineNum + ' 行：数组上下文中应为 - 项目');
+      }
+    }
+    if (pendingItem) arr.push(null);
+    return { value: arr, nextIdx: i2 };
+  }
+
+  throw new Error('第 ' + first.lineNum + ' 行：无法识别的 YAML 结构');
+}
+
+function parseYAML(text) {
+  const rawLines = text.split(/\r?\n/);
+  const statements = [];
+  let docCount = 0;
+
+  for (let i = 0; i < rawLines.length; i++) {
+    const lineNum = i + 1;
+    const line = rawLines[i];
+    const m = line.match(/^(\s*)(.*)$/);
+    const indentStr = m[1];
+    let content = m[2];
+
+    if (indentStr.includes('\t')) {
+      throw new Error('第 ' + lineNum + ' 行：YAML 缩进禁止使用 Tab，请使用空格');
+    }
+    const indent = indentStr.length;
+
+    if (!content) continue;
+    content = stripInlineComment(content, lineNum);
+    if (!content) continue;
+
+    if (content === '---' || content === '...') {
+      if (content === '---') docCount++;
+      statements.push({ lineNum, indent, kind: 'docsep', marker: content });
+      continue;
+    }
+
+    if (/[&*!]/.test(content)) {
+      throw new Error('第 ' + lineNum + ' 行：暂不支持锚点/别名/标签语法');
+    }
+
+    if (content.startsWith('- ') || content === '-') {
+      const value = content === '-' ? '' : content.slice(2).trimEnd();
+      statements.push({ lineNum, indent, kind: 'item', value });
+      continue;
+    }
+
+    const colonIdx = findKeyColon(content);
+    if (colonIdx >= 0) {
+      const key = content.slice(0, colonIdx).trim();
+      const value = content.slice(colonIdx + 1).trim();
+      statements.push({ lineNum, indent, kind: 'key', key, value });
+      continue;
+    }
+
+    statements.push({ lineNum, indent, kind: 'scalar', value: content.trimEnd() });
+  }
+
+  let firstDocStart = 0;
+  for (let i = 0; i < statements.length; i++) {
+    if (statements[i].kind === 'docsep' && statements[i].marker === '---') {
+      firstDocStart = i;
+      break;
+    }
+  }
+
+  let endIdx = statements.length;
+  for (let i = firstDocStart + 1; i < statements.length; i++) {
+    if (statements[i].kind === 'docsep' && statements[i].marker === '---') {
+      endIdx = i;
+      break;
+    }
+  }
+
+  const docStatements = statements.slice(firstDocStart, endIdx);
+  while (docStatements.length && docStatements[0].kind === 'docsep') docStatements.shift();
+  while (docStatements.length && docStatements[docStatements.length - 1].kind === 'docsep') docStatements.pop();
+
+  if (docStatements.length === 0) {
+    throw new Error('未找到 YAML 内容');
+  }
+
+  const result = parseBlock(docStatements, 0, -1, rawLines);
+  return { data: result.value, multiDoc: docCount > 1 };
+}
+
+/* ---------- YAML 序列化器 ---------- */
+function needsQuoteValue(s) {
+  if (/^(null|true|false|~|Null|True|False|NULL|TRUE|FALSE)$/.test(s)) return true;
+  if (/^[+-]?\d+(\.\d+)?([eE][+-]?\d+)?$/.test(s)) return true;
+  if (/^[:\[\]{}#,|>&*!%@`]/.test(s)) return true;
+  if (/\s|#/.test(s)) return true;
+  return false;
+}
+function needsQuoteKey(s) {
+  if (needsQuoteValue(s)) return true;
+  if (/[:\[\]{}#,|>&*!%@`\s]/.test(s)) return true;
+  return false;
+}
+function quoteString(s) {
+  if (s.includes("'")) {
+    if (!s.includes('"')) {
+      return '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+    }
+  }
+  return "'" + s.replace(/'/g, "''") + "'";
+}
+function stringScalar(s, indent) {
+  if (s === '') return "''";
+  if (s.includes('\n')) {
+    const prefix = ' '.repeat(indent);
+    return '|\n' + s.split('\n').map(l => prefix + '  ' + l).join('\n');
+  }
+  if (needsQuoteValue(s)) return quoteString(s);
+  return s;
+}
+function stringifyYAML(value, indent) {
+  const prefix = ' '.repeat(indent);
+  if (value === null) return prefix + 'null';
+  if (typeof value === 'boolean') return prefix + String(value);
+  if (typeof value === 'number') return prefix + String(value);
+  if (typeof value === 'string') return prefix + stringScalar(value, indent);
+  if (Array.isArray(value)) {
+    if (value.length === 0) return prefix + '[]';
+    return value.map(item => {
+      if (item !== null && typeof item === 'object') {
+        const lines = stringifyYAML(item, indent + 2).split('\n');
+        lines[0] = prefix + '- ' + lines[0].slice(indent + 2);
+        return lines.join('\n');
+      }
+      return prefix + '- ' + stringifyYAML(item, 0).trimStart();
+    }).join('\n');
+  }
+  const keys = Object.keys(value);
+  if (keys.length === 0) return prefix + '{}';
+  return keys.map(k => {
+    const keyStr = needsQuoteKey(k) ? quoteString(k) : k;
+    const v = value[k];
+    if (v !== null && typeof v === 'object') {
+      return prefix + keyStr + ':\n' + stringifyYAML(v, indent + 2);
+    }
+    return prefix + keyStr + ': ' + stringifyYAML(v, 0).trimStart();
+  }).join('\n');
+}
+function toYAML(value) {
+  return stringifyYAML(value, 0);
+}
+
+/* ---------- 复制按钮 ---------- */
+function buildCopyBtn(label, getter) {
+  const btn = document.createElement('button');
+  btn.className = 'copy-btn';
+  btn.innerHTML = COPY_ICON + '<span>' + label + '</span>';
+  btn.title = '复制' + label;
+  btn.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    const text = getter();
+    if (await copyText(text)) {
+      btn.classList.add('copied');
+      const span = btn.querySelector('span');
+      const old = span.textContent;
+      span.textContent = '已复制';
+      showToast('已复制：' + label);
+      setTimeout(() => { btn.classList.remove('copied'); span.textContent = old; }, 1200);
+    } else {
+      showToast('复制失败', false);
+    }
+  });
+  return btn;
+}
+
+/* ---------- 树形渲染 ---------- */
+function renderNode(value, key, path, isItem, isLast) {
+  const node = document.createElement('div');
+  node.className = 'node';
+
+  const row = document.createElement('div');
+  row.className = 'row';
+  node.appendChild(row);
+
+  const type = getType(value);
+  const isContainer = type === 'object' || type === 'array';
+  const isEmpty = isContainer && (type === 'array' ? value.length === 0 : Object.keys(value).length === 0);
+
+  const toggle = document.createElement('span');
+  toggle.className = 'toggle' + (isEmpty || !isContainer ? ' empty' : '');
+  toggle.innerHTML = CHEVRON;
+  row.appendChild(toggle);
+
+  if (key !== undefined) {
+    const keyEl = document.createElement('span');
+    keyEl.className = isItem ? 'index' : 'key';
+    keyEl.textContent = isItem ? String(key) : key;
+    keyEl.title = '点击复制' + (isItem ? '索引' : '键名');
+    keyEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      copyAndToast(isItem ? String(key) : key, '已复制' + (isItem ? '索引' : '键名'));
+    });
+    row.appendChild(keyEl);
+
+    const colon = document.createElement('span');
+    colon.className = 'colon';
+    colon.textContent = ':';
+    row.appendChild(colon);
+  }
+
+  if (isContainer) {
+    renderContainerRow(row, node, value, type, path, isEmpty);
+  } else {
+    renderLeaf(row, value, type, path);
+  }
+
+  if (!isLast) {
+    const comma = document.createElement('span');
+    comma.className = 'punct';
+    comma.textContent = ',';
+    row.appendChild(comma);
+  }
+
+  if (isContainer && !isEmpty) {
+    row.classList.add('has-toggle');
+    row.addEventListener('click', (e) => {
+      if (e.target.closest('.copy-btn') || e.target.closest('.key') || e.target.closest('.index')) return;
+      node.classList.toggle('open');
+    });
+  }
+
+  return node;
+}
+
+function renderContainerRow(row, node, value, type, path, isEmpty) {
+  const openB = document.createElement('span');
+  openB.className = 'punct';
+  openB.textContent = type === 'array' ? '[' : '{';
+  row.appendChild(openB);
+
+  if (isEmpty) {
+    const closeB = document.createElement('span');
+    closeB.className = 'punct';
+    closeB.textContent = type === 'array' ? ']' : '}';
+    row.appendChild(closeB);
+    return;
+  }
+
+  const preview = document.createElement('span');
+  preview.className = 'preview';
+  preview.textContent = makePreview(value, type);
+  row.appendChild(preview);
+
+  const closeInline = document.createElement('span');
+  closeInline.className = 'punct close-inline';
+  closeInline.textContent = type === 'array' ? ']' : '}';
+  row.appendChild(closeInline);
+
+  const count = type === 'array' ? value.length : Object.keys(value).length;
+  const badge = document.createElement('span');
+  badge.className = 'badge';
+  badge.textContent = type === 'array' ? (count + ' 项') : (count + ' 键');
+  row.appendChild(badge);
+
+  row.appendChild(buildCopyBtn('路径', () => pathToStr(path)));
+  row.appendChild(buildCopyBtn(type === 'array' ? '数组' : '对象', () => toYAML(value)));
+
+  const children = document.createElement('div');
+  children.className = 'children';
+  const items = type === 'array'
+    ? value.map((v, i) => [i, v, true])
+    : Object.entries(value).map(([k, v], i, arr) => [k, v, i === arr.length - 1]);
+  items.forEach(([k, v, last]) => {
+    const childPath = path.concat(type === 'array' ? k : k);
+    children.appendChild(renderNode(v, k, childPath, type === 'array', last));
+  });
+
+  const closeRow = document.createElement('div');
+  closeRow.className = 'close-row';
+  const closeSym = document.createElement('span');
+  closeSym.className = 'punct';
+  closeSym.textContent = type === 'array' ? ']' : '}';
+  closeRow.appendChild(closeSym);
+  children.appendChild(closeRow);
+
+  node.appendChild(children);
+}
+
+function renderLeaf(row, value, type, path) {
+  const valEl = document.createElement('span');
+  valEl.className = 'val ' + type;
+  let display;
+  if (type === 'string') display = '"' + truncateStr(value, 200) + '"';
+  else if (type === 'null') display = 'null';
+  else display = String(value);
+  valEl.textContent = display;
+  if (type === 'string' && value.length > 200) {
+    valEl.title = '完整值长度 ' + value.length + ' 字符（点击复制完整内容）';
+  }
+  valEl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const raw = type === 'string' ? value : JSON.stringify(value);
+    copyAndToast(raw, '已复制：' + (type === 'string' ? '字符串值' : type));
+  });
+  row.appendChild(valEl);
+
+  row.appendChild(buildCopyBtn('值', () => type === 'string' ? value : JSON.stringify(value)));
+  row.appendChild(buildCopyBtn('路径', () => pathToStr(path)));
+}
+
+function makePreview(value, type) {
+  if (type === 'array') {
+    const parts = value.slice(0, 3).map(previewScalar);
+    const more = value.length > 3 ? ', …' : '';
+    return parts.join(', ') + more;
+  }
+  const entries = Object.entries(value).slice(0, 3)
+    .map(([k, v]) => k + ': ' + previewScalar(v));
+  const more = Object.keys(value).length > 3 ? ', …' : '';
+  return entries.join(', ') + more;
+}
+function previewScalar(v) {
+  const t = getType(v);
+  if (t === 'string') return '"' + truncateStr(v, 30) + '"';
+  if (t === 'null') return 'null';
+  if (t === 'array') return '[…]';
+  if (t === 'object') return '{…}';
+  return String(v);
+}
+
+/* ---------- 统计 ---------- */
+function countNodes(value, depth) {
+  state.nodeCount += 1;
+  if (depth > state.depth) state.depth = depth;
+  const t = getType(value);
+  if (t === 'array') value.forEach(v => countNodes(v, depth + 1));
+  else if (t === 'object') Object.values(value).forEach(v => countNodes(v, depth + 1));
+}
+
+/* ---------- 加载与渲染 ---------- */
+function loadYaml(text, fileName) {
+  text = (text || '').trim();
+  if (!text) { showToast('内容为空', false); return false; }
+
+  let result;
+  try {
+    result = parseYAML(text);
+  } catch (err) {
+    showError(err, text);
+    return false;
+  }
+
+  state.data = result.data;
+  state.rawText = text;
+  state.fileName = fileName || '未命名';
+  state.nodeCount = 0;
+  state.depth = 0;
+  countNodes(state.data, 0);
+
+  renderTree();
+  applyLevel(2);
+  updateStats(true);
+  $('#copyAllBtn').disabled = false;
+  $('#downloadBtn').disabled = false;
+  $('#statBar').classList.remove('hidden');
+  if (result.multiDoc) showToast('已解析第一个文档（多文档文件仅支持首个）');
+  return true;
+}
+
+function renderTree() {
+  const main = $('#main');
+  main.innerHTML = '';
+
+  const panel = document.createElement('div');
+  panel.className = 'tree-panel';
+
+  const head = document.createElement('div');
+  head.className = 'tree-head';
+  head.innerHTML =
+    '<span>📄</span>' +
+    '<span class="filename">' + escapeHtml(state.fileName) + '</span>' +
+    '<span>·</span>' +
+    '<span>根类型 ' + getTypeLabel(getType(state.data)) + '</span>' +
+    '<span>·</span>' +
+    '<span>最大深度 ' + state.depth + ' 层</span>' +
+    '<span>·</span>' +
+    '<span>' + state.nodeCount + ' 节点</span>';
+  panel.appendChild(head);
+
+  const body = document.createElement('div');
+  body.className = 'tree-body';
+  body.id = 'treeBody';
+  body.appendChild(renderNode(state.data, undefined, [], false, true));
+  panel.appendChild(body);
+
+  main.appendChild(panel);
+}
+
+function getTypeLabel(t) {
+  return { object: 'Object {}', array: 'Array []', string: 'string', number: 'number', boolean: 'boolean', null: 'null' }[t] || t;
+}
+function updateStats(ok) {
+  $('#statSize').textContent = formatSize(byteLength(state.rawText));
+  $('#statNodes').textContent = state.nodeCount + ' 节点';
+  const dot = $('#statBar .dot');
+  dot.classList.toggle('ok', !!ok);
+}
+
+/* ---------- 错误展示 ---------- */
+function showError(err, text) {
+  const msg = (err && err.message) ? err.message : String(err);
+  $('#copyAllBtn').disabled = true;
+  $('#downloadBtn').disabled = true;
+  $('#statBar').classList.add('hidden');
+  $('#main').innerHTML =
+    '<div class="error-box">' +
+      '<h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg> YAML 解析失败</h3>' +
+      '<div class="msg">' + escapeHtml(msg) + '</div>' +
+      '<textarea spellcheck="false" id="errText"></textarea>' +
+      '<div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap">' +
+        '<button class="btn primary" id="errRetryBtn">重试</button>' +
+        '<button class="btn" id="errEditBtn">编辑</button>' +
+      '</div>' +
+    '</div>';
+  $('#errText').value = text;
+  $('#errRetryBtn').addEventListener('click', () => loadYaml($('#errText').value, state.fileName || '编辑后的 YAML'));
+  $('#errEditBtn').addEventListener('click', () => openPasteModal($('#errText').value));
+  showToast('YAML 格式有误', false);
+}
+
+/* ---------- 展开折叠控制 ---------- */
+function applyLevel(level) {
+  const body = $('#treeBody');
+  if (!body) return;
+  const root = body.querySelector(':scope > .node');
+  if (!root) return;
+
+  if (level === 'all') {
+    body.querySelectorAll('.node').forEach(n => {
+      if (n.querySelector(':scope > .children')) n.classList.add('open');
+    });
+    setActiveLevel('all'); return;
+  }
+  if (level === 'none') {
+    body.querySelectorAll('.node').forEach(n => n.classList.remove('open'));
+    root.classList.add('open');
+    setActiveLevel('none'); return;
+  }
+
+  function walk(node, depth) {
+    const hasChildren = !!node.querySelector(':scope > .children');
+    if (!hasChildren) return;
+    if (depth <= level) node.classList.add('open');
+    else node.classList.remove('open');
+    node.querySelectorAll(':scope > .children > .node').forEach(child => walk(child, depth + 1));
+  }
+  walk(root, 0);
+  setActiveLevel(String(level));
+}
+function setActiveLevel(level) {
+  document.querySelectorAll('#levelSeg button').forEach(b => {
+    b.classList.toggle('active', b.dataset.level === level);
+  });
+}
+
+/* ---------- 事件绑定 ---------- */
+$('#importBtn').addEventListener('click', () => $('#fileInput').click());
+$('#fileInput').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (file) { readFile(file); }
+  e.target.value = '';
+});
+
+function readFile(file) {
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    if (loadYaml(ev.target.result, file.name)) showToast('已导入：' + file.name);
+  };
+  reader.onerror = () => showToast('读取文件失败', false);
+  reader.readAsText(file, 'utf-8');
+}
+
+$('#pasteBtn').addEventListener('click', () => openPasteModal(''));
+function openPasteModal(text) {
+  $('#pasteArea').value = text || '';
+  $('#pasteModal').classList.add('show');
+  setTimeout(() => $('#pasteArea').focus(), 50);
+}
+function closePasteModal() { $('#pasteModal').classList.remove('show'); }
+$('#pasteCloseBtn').addEventListener('click', closePasteModal);
+$('#pasteCancelBtn').addEventListener('click', closePasteModal);
+$('#pasteLoadBtn').addEventListener('click', () => {
+  if (loadYaml($('#pasteArea').value, '粘贴的 YAML')) closePasteModal();
+});
+
+/* ---------- URL 导入 ---------- */
+$('#urlBtn').addEventListener('click', () => openUrlModal());
+function openUrlModal() {
+  $('#urlInput').value = '';
+  setUrlLoading(false);
+  $('#urlModal').classList.add('show');
+  setTimeout(() => $('#urlInput').focus(), 50);
+}
+function closeUrlModal() { $('#urlModal').classList.remove('show'); }
+function setUrlLoading(loading) {
+  const btn = $('#urlLoadBtn');
+  btn.disabled = loading;
+  btn.textContent = loading ? '加载中…' : '获取';
+  $('#urlInput').disabled = loading;
+}
+function urlToFileName(u) {
+  const last = (() => { try { return decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() || ''); } catch { return ''; } })();
+  if (last) return /\.[a-z0-9]+$/i.test(last) ? last.replace(/\.(yaml|yml|txt)$/i, '.yaml') : last + '.yaml';
+  return (u.hostname || 'url') + '.yaml';
+}
+async function loadFromUrl(rawUrl) {
+  const input = (rawUrl || '').trim();
+  if (!input) { showToast('请输入 URL', false); return; }
+  let parsed;
+  try { parsed = new URL(input); }
+  catch { showToast('URL 格式无效', false); return; }
+  if (!/^https?:$/.test(parsed.protocol)) { showToast('仅支持 http / https 地址', false); return; }
+
+  setUrlLoading(true);
+  try {
+    const res = await fetch(input, { redirect: 'follow', headers: { 'Accept': 'application/x-yaml, text/yaml, text/plain, */*' } });
+    if (!res.ok) { showToast('请求失败：HTTP ' + res.status, false); return; }
+    const text = await res.text();
+    const name = urlToFileName(parsed);
+    if (loadYaml(text, name)) { closeUrlModal(); showToast('已 URL 导入：' + name); }
+  } catch (err) {
+    showToast('无法获取：网络错误或目标未允许跨域访问（CORS）', false);
+  } finally {
+    setUrlLoading(false);
+  }
+}
+$('#urlCloseBtn').addEventListener('click', closeUrlModal);
+$('#urlCancelBtn').addEventListener('click', closeUrlModal);
+$('#urlLoadBtn').addEventListener('click', () => loadFromUrl($('#urlInput').value));
+$('#urlInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); loadFromUrl($('#urlInput').value); }
+});
+
+$('#sampleBtn').addEventListener('click', () => {
+  const sample = `---
+# 示例：应用配置（展示 YAML 实用子集）
+服务名: 用户中心
+版本: 1.0.0
+启用: true
+端口: 8080
+调试模式: false
+空值: ~
+
+数据库:
+  主机: localhost
+  端口: 3306
+  用户名: admin
+  密码: 'p@ss#word'
+  连接池:
+    最小: 5
+    最大: 20
+
+功能开关:
+  - 登录
+  - 注册
+  - 权限校验
+
+日志配置:
+  级别: info
+  输出: |
+    第一行日志
+    第二行日志
+  描述: >
+    这是一段折叠为多行的文本，
+    最终会被合并成一行显示。
+
+维护者:
+  - 姓名: 张三
+    角色: 前端
+    权限: [读, 写]
+  - 姓名: 李四
+    角色: 后端
+    权限: [读, 写, 部署]
+
+元数据: {环境: 测试, 区域: 华北}
+`;
+  loadYaml(sample, 'sample.yaml');
+  showToast('已加载示例数据');
+});
+
+document.querySelectorAll('#levelSeg button').forEach(b => {
+  b.addEventListener('click', () => {
+    if (!state.data) { showToast('请先导入 YAML', false); return; }
+    const lvl = b.dataset.level;
+    if (lvl === 'all') applyLevel('all');
+    else if (lvl === 'none') applyLevel('none');
+    else applyLevel(parseInt(lvl, 10));
+  });
+});
+
+$('#copyAllBtn').addEventListener('click', async () => {
+  if (!state.data) return;
+  const text = toYAML(state.data);
+  await copyAndToast(text, '已复制全部 YAML（' + formatSize(byteLength(text)) + '）');
+});
+
+/* 一键下载 YAML：基于当前数据生成格式化后的 .yaml 文件 */
+$('#downloadBtn').addEventListener('click', () => downloadYaml());
+
+function downloadFileName() {
+  let name = (state.fileName || 'yaml').replace(/\.(yaml|yml|txt)$/i, '').trim();
+  name = name.replace(/[\\/:*?"<>|]/g, '_') || 'yaml';
+  return name + '.yaml';
+}
+function downloadYaml() {
+  if (!state.data) return;
+  const text = toYAML(state.data);
+  const blob = new Blob([text], { type: 'application/x-yaml;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = downloadFileName();
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast('已下载：' + a.download + '（' + formatSize(byteLength(text)) + '）');
+}
+
+/* 拖拽上传 */
+const mainEl = $('#main');
+let dragCounter = 0;
+mainEl.addEventListener('dragenter', (e) => {
+  e.preventDefault(); dragCounter++;
+  const dz = $('#dropzone'); if (dz) dz.classList.add('dragover');
+});
+mainEl.addEventListener('dragover', (e) => e.preventDefault());
+mainEl.addEventListener('dragleave', (e) => {
+  e.preventDefault(); dragCounter--;
+  if (dragCounter <= 0) { dragCounter = 0; const dz = $('#dropzone'); if (dz) dz.classList.remove('dragover'); }
+});
+mainEl.addEventListener('drop', (e) => {
+  e.preventDefault(); dragCounter = 0;
+  const dz = $('#dropzone'); if (dz) dz.classList.remove('dragover');
+  const file = e.dataTransfer.files[0];
+  if (file) readFile(file);
+});
+
+/* Modal 交互 */
+$('#pasteModal').addEventListener('click', (e) => {
+  if (e.target.id === 'pasteModal') closePasteModal();
+});
+$('#urlModal').addEventListener('click', (e) => {
+  if (e.target.id === 'urlModal') closeUrlModal();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { closePasteModal(); closeUrlModal(); }
+});
+
+/* 主题切换 */
+const themeBtn = $('#themeBtn');
+const SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
+const MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+function setTheme(dark) {
+  document.documentElement.classList.toggle('dark', dark);
+  themeBtn.innerHTML = dark ? SUN : MOON;
+  themeBtn.title = dark ? '切换到浅色' : '切换到深色';
+  try { localStorage.setItem('yaml-theme', dark ? 'dark' : 'light'); } catch {}
+}
+themeBtn.addEventListener('click', () => setTheme(!document.documentElement.classList.contains('dark')));
+try {
+  const saved = localStorage.getItem('yaml-theme');
+  const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  setTheme(saved ? saved === 'dark' : prefersDark);
+} catch { setTheme(false); }
+</script>
+</body>
+</html>
