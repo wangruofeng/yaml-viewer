@@ -537,6 +537,13 @@ function findKeyColon(s) {
   return -1;
 }
 
+/* 判断一个标量片段是否以键值对开头（用于识别 - key: value 形式的序列项映射） */
+function looksLikeMappingStart(s) {
+  const trimmed = s.trim();
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) return false;
+  return findKeyColon(trimmed) >= 0;
+}
+
 function parseQuotedString(s, lineNum) {
   const quote = s[0];
   const inner = s.slice(1, -1);
@@ -738,6 +745,62 @@ function parseBlock(stmts, i, baseIndent, rawLines) {
       }
       if (stmt.kind === 'item') {
         if (pendingItem) arr.push(null);
+
+        // 序列项本身是一个映射：- key: value 后续同层级键为同一对象
+        if (stmt.value && looksLikeMappingStart(stmt.value)) {
+          const itemIndent = stmt.indent + 2;
+          const obj = {};
+          let lastKey = null;
+          let itemIdx = i2;
+
+          // 首行键值对（写在 - 后面的内容）
+          const colonIdx = findKeyColon(stmt.value);
+          const firstKey = stmt.value.slice(0, colonIdx).trim();
+          const firstValue = stmt.value.slice(colonIdx + 1).trim();
+          lastKey = firstKey;
+          if (firstValue) {
+            const val = parseValue(firstValue, stmts, itemIdx, itemIndent, rawLines);
+            obj[lastKey] = val.value;
+            lastKey = null;
+            itemIdx = val.nextIdx;
+          } else {
+            itemIdx++;
+          }
+
+          // 收集后续同层级键值对
+          while (itemIdx < stmts.length) {
+            const s = stmts[itemIdx];
+            if (s.indent < itemIndent) break;
+            if (s.indent > itemIndent) {
+              if (!lastKey) throw new Error('第 ' + s.lineNum + ' 行：意外的缩进，没有待处理的键');
+              const child = parseBlock(stmts, itemIdx, itemIndent, rawLines);
+              obj[lastKey] = child.value;
+              lastKey = null;
+              itemIdx = child.nextIdx;
+              continue;
+            }
+            if (s.kind === 'key') {
+              if (lastKey) obj[lastKey] = null;
+              lastKey = s.key;
+              if (s.value) {
+                const val = parseValue(s.value, stmts, itemIdx, itemIndent, rawLines);
+                obj[lastKey] = val.value;
+                lastKey = null;
+                itemIdx = val.nextIdx;
+              } else {
+                itemIdx++;
+              }
+            } else {
+              throw new Error('第 ' + s.lineNum + ' 行：对象上下文中应为键值对');
+            }
+          }
+          if (lastKey) obj[lastKey] = null;
+          arr.push(obj);
+          pendingItem = false;
+          i2 = itemIdx;
+          continue;
+        }
+
         pendingItem = true;
         if (stmt.value) {
           const val = parseValue(stmt.value, stmts, i2, actualBase, rawLines);
